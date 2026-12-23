@@ -11,6 +11,8 @@ client = OpenAI(
 
 messages = []
 
+messages.append({"role": "system", "content": "Act as an interviewer and respond under 20 words."})
+
 while True:
     user_input = input("\nGaurang: ")
     if user_input.lower() in ["exit", "quit"]:

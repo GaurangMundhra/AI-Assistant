@@ -12,6 +12,9 @@ def get_city_weather(city):
     response = requests.get(url, timeout=10)
     return response.text
 
+def get_my_city():
+    return "Pune, India"
+
 #TOOLS = [{},{},{}]
 
 TOOLS = [
@@ -44,10 +47,23 @@ TOOLS = [
                 "required": ["city"]
             }
         }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_my_city",
+            "description": "Returns the city of the user.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                }
+            }
+        }
     }
 ]
 
 FUNCTION_NAME_TO_FUNCTION_MAP = {
     "get_current_time": get_current_time,
-    "get_city_weather": get_city_weather
+    "get_city_weather": get_city_weather,
+    "get_my_city": get_my_city
 }

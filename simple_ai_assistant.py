@@ -72,6 +72,38 @@ def stream_chat(history):
     tool_calls = {}
     label_printed = False
 
+    try:
+        for chunk in stream:
+            if not chunk.choices:
+                continue
+
+            delta = chunk.choices[0].delta
+
+            # Content streaming
+            if delta.content:
+                if not label_printed:
+                    print("\nAssistant: ", end="", flush=True)
+                    label_printed = True
+                print(delta.content, end="", flush=True)
+                full_response += delta.content
+
+            # Tool call streaming
+            for tc in delta.tool_calls or []:
+                obj = tool_calls.setdefault(tc.index, SimpleNamespace(id=None, function=SimpleNamespace(name="", arguments="")))
+
+                if tc.id:
+                    obj.id = tc.id
+
+                if tc.function and tc.function.name:
+                    obj.function.name += tc.function.name
+
+                if tc.function and tc.function.arguments:
+                    obj.function.arguments += tc.function.arguments
+
+    except Exception as e:
+        print(f"Error during streaming: {str(e)}")
+        tool_calls = []
+
     for chunk in stream:
         if not chunk.choices:
             continue

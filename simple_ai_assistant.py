@@ -1,5 +1,6 @@
 import json
 import os
+from types import SimpleNamespace
 
 from openai import OpenAI
 from dotenv import load_dotenv
@@ -19,7 +20,88 @@ messages = []
 #Safety limit to prevent infinite loops or excessive tool calls
 MAX_STEPS = 5
 
-messages.append({"role": "system", "content": "You are a helpful assistant and answer within 20 words."})
+messages.append({
+    "role": "system",
+    "content": """
+    You are a helpful, intelligent, general-purpose AI assistant.
+
+    Instructions:
+    1. Answer general knowledge, programming, educational, and conversational questions directly using your knowledge.
+    2. Do not use tools for questions you can answer yourself.
+    3. Use tools only when external information or an action is required.
+    4. You have access to tools for current time, weather, and user's city.
+    5. Never claim that your capabilities are limited to the available tools.
+    6. Keep responses concise and answer within 100 words unless asked otherwise.
+    """
+})
+
+
+def build_tool_call_dict(tool_calls):
+    """
+    Build a dictionary of tool calls from the list of tool call objects.
+    Each tool call object contains an ID, function name, and arguments.
+
+    """
+    payload = []
+    for tc in tool_calls:
+        tool_call_dict = {
+            "id": tc.id,
+            "function": {
+                "name": tc.function.name,
+                "arguments": tc.function.arguments
+            }
+        }
+        payload.append(tool_call_dict)
+
+    return payload
+
+
+def stream_chat(history):
+    """
+    Stream chat responses from the OpenAI API based on the provided messages.
+    Returns the full response and a list of tool calls made by the model.
+    """
+    stream = client.chat.completions.create(
+        model=os.getenv("OPENAI_API_MODEL"),
+        messages=history,
+        stream=True,
+        tools=TOOLS
+    )
+
+    full_response = ""
+    tool_calls = {}
+    label_printed = False
+
+    for chunk in stream:
+        if not chunk.choices:
+            continue
+
+        delta = chunk.choices[0].delta
+
+        #Content streaming
+        if delta.content:
+            if not label_printed:
+                print("\nAssistant: ", end="", flush=True)
+                label_printed = True
+            print(delta.content, end="", flush=True)
+            full_response += delta.content
+
+        #Tool call streaming
+        for tc in delta.tool_calls or []:
+            obj = tool_calls.setdefault(tc.index, SimpleNamespace(id=None, function=SimpleNamespace(name="", arguments="")))
+
+            if tc.id:
+                obj.id = tc.id
+
+            if tc.function and tc.function.name:
+                obj.function.name += tc.function.name
+
+            if tc.function and tc.function.arguments:
+                obj.function.arguments += tc.function.arguments
+
+    if label_printed:
+        print()  # Move to the next line after streaming content
+    return full_response, list(tool_calls.values())
 
 #Chat Loop
 while True:
@@ -34,22 +116,18 @@ while True:
     # Case 1: Model wants to invoke a tool
     # Chained Tool Calls: The model can call multiple tools in a single response, and the assistant will execute them in order.
     for step in range(MAX_STEPS):
-        response = client.chat.completions.create(
-                model=os.getenv("OPENAI_API_MODEL"),
-                messages=messages,
-                tools=TOOLS,
-            )
+        full_response,tool_calls = stream_chat(messages)
         
-        msg = response.choices[0].message
+        # msg = response.choices[0].message
 
-        if not msg.tool_calls:
+        if not tool_calls:
             break
 
-        log(f"Step {step + 1}: Model requested {len(msg.tool_calls)} tool call(s).")
+        log(f"Step {step + 1}: Model requested {len(tool_calls)} tool call(s).")
 
-        messages.append(msg)
+        messages.append({"role": "assistant", "content": full_response, "tool_calls": build_tool_call_dict(tool_calls)})
 
-        for tool_call in msg.tool_calls:
+        for tool_call in tool_calls:
             result = run_tool(tool_call)
             messages.append({
                 "role": "tool",
@@ -66,10 +144,3 @@ while True:
         print(f"\nAssistant: {fallback_msg}")
         continue
 
-    # Case 2: Normal response or final response after tool execution
-    messages.append({
-        "role": "assistant",
-        "content": msg.content or "",
-    })
-
-    print(f"\nAssistant: {msg.content}")

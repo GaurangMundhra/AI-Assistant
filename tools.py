@@ -1,5 +1,5 @@
 from datetime import datetime
-from unicodedata import name
+import json
 import requests
 
 def get_current_time():
@@ -10,10 +10,35 @@ def get_city_weather(city):
     # In a real implementation, you would call a weather API here
     url = f"http://wttr.in/{city}?format=3"
     response = requests.get(url, timeout=10)
+    response.raise_for_status()  # Raise an exception for HTTP errors
     return response.text
 
 def get_my_city():
     return "Pune, India"
+
+
+def run_tool(tool_call):
+    func_name = tool_call.function.name
+    func_args = {}
+
+    try:
+        func_args = json.loads(tool_call.function.arguments)
+
+        print(f"[DEBUG] Executing tool: {func_name} with arguments: {func_args}")
+
+        fn = FUNCTION_NAME_TO_FUNCTION_MAP.get(func_name)
+
+        if fn is None:
+            raise ValueError(f"Unknown tool: {func_name}")
+
+        result = fn(**func_args)
+
+    except Exception as e:
+        result = f"Error executing function {func_name}: {str(e)}"
+
+    print(f"[DEBUG] Tool {func_name} returned: {result}")
+
+    return str(result)
 
 #TOOLS = [{},{},{}]
 

@@ -1,0 +1,14 @@
+{
+  "title": "What is DSA in 20 words?",
+  "updated": "2026-12-29 13:52:51",
+  "messages": [
+    {
+      "role": "user",
+      "content": "What is DSA in 20 words?"
+    },
+    {
+      "role": "assistant",
+      "content": "DSA stands for Data Structures and Algorithms, a fundamental area in computer science that focuses on organizing data and designing efficient algorithms for problem-solving. (20 words)"
+    }
+  ]
+}

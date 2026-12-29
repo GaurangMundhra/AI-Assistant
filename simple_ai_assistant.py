@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 
 from Utilities.utilities import log
 from tools import TOOLS, run_tool
+from memory import list_chats,load_chat,save_chat
 
 load_dotenv()
 
@@ -15,12 +16,10 @@ client = OpenAI(
     api_key=os.getenv("OPENAI_API_KEY"),
 )
 
-messages = []
-
 #Safety limit to prevent infinite loops or excessive tool calls
 MAX_STEPS = 5
 
-messages.append({
+SYSTEM_MESSAGE ={
     "role": "system",
     "content": "You are a helpful, humble assistant for Zorvex Technologies employees. "
         "Answer general questions (programming, science, advice) from your own knowledge. "
@@ -31,8 +30,10 @@ messages.append({
         "After the answer, cite the source like (leave_policy.txt #3). "
         "If the returned text does not contain the answer, say exactly: I could not find this in the knowledge base. "
         "Keep answers under 100 words."
-})
+}
 
+messages = [SYSTEM_MESSAGE]
+chat_file_path = None
 
 def build_tool_call_dict(tool_calls):
     """
@@ -52,6 +53,17 @@ def build_tool_call_dict(tool_calls):
         payload.append(tool_call_dict)
 
     return payload
+
+# Print the saved chats as a numbered list
+def show_chats(chats):
+    chat_number = 1
+    for chat in chats:
+        title = chat["title"]
+        count = chat["count"]
+        updated = chat["updated"]
+
+        print(f"{chat_number}. {title} - {count} messages (Last updated: {updated})")
+        chat_number += 1
 
 
 def stream_chat(history):
@@ -133,6 +145,20 @@ def stream_chat(history):
         print()  # Move to the next line after streaming content
     return full_response, list(tool_calls.values())
 
+# Before starting the chat , offer the user to resume the last chat
+existing_chats = list_chats()
+
+if existing_chats:
+    last_chat = existing_chats[0]
+    answer = input(f"Continue your last chat \"{last_chat['title']}\"? (y/n): ")
+
+    if answer == "y":
+        data = load_chat(last_chat["path"])
+        if data is not None:
+            messages = [SYSTEM_MESSAGE] + data["messages"]
+            chat_file_path = last_chat["path"]
+            print(f"Resumed: {last_chat['title']} ({len(data['messages'])} messages)")
+
 #Chat Loop
 while True:
     user_input = input("\nGaurang: ")
@@ -140,6 +166,55 @@ while True:
     if user_input.lower() in ["exit", "quit"]:
         print("Exiting the assistant. Goodbye!")
         break
+
+    command = user_input.strip().lower()
+
+    if command == "/new":
+        messages = [SYSTEM_MESSAGE]
+        chat_file_path = None
+        print("Started a new chat. The old one is still saved.")
+        continue
+
+    if command == "/memory":
+        facts = long_term_memory.list_facts()
+        print("\n".join(f"{fact_id}. {fact}" for fact_id, fact in facts) or "No saved facts yet.")
+        continue
+
+    if command == "/chats":
+        chats = list_chats()
+        if chats:
+            show_chats(chats)
+        else:
+            print("No saved chats yet.")
+        continue
+
+    if command == "/resume":
+        chats = list_chats()
+        if not chats:
+            print("No chats to resume.")
+            continue
+
+        show_chats(chats)
+        choice = input("Enter the Chat number to resume (Press Enter to cancel): ")
+        choice = choice.strip()
+
+        if not choice:
+            continue
+
+        if not choice.isdigit() or not (1 <= int(choice) <= len(chats)):
+            print("Cancelled. Invalid Choice.")
+            continue
+
+        picked_chat = chats[int(choice) - 1]
+        data = load_chat(picked_chat["path"])
+        if data is None:
+            print("That chat could not be loaded.")
+            continue
+
+        messages = [SYSTEM_MESSAGE] + data["messages"]
+        chat_file_path = picked_chat["path"]
+        print(f"Resumed: {picked_chat['title']} ({len(data['messages'])} messages)")
+        continue
 
     messages.append({"role": "user", "content": user_input})
 
@@ -166,11 +241,18 @@ while True:
             })
 
     else:
-        fallback_msg = "Maximum tool calls reached. Please refine your query."
+        fallback = "Sorry, I could not finish this within the step limit."
         messages.append({
             "role": "assistant",
-            "content": fallback_msg
+            "content": fallback
         })
-        print(f"\nAssistant: {fallback_msg}")
+        print("🤖 Assistant: " + fallback)
+        chat_file_path = save_chat(chat_file_path, messages[1:])
         continue
+
+    messages.append({
+            "role": "assistant",
+            "content": full_response
+    })
+    chat_file_path = save_chat(chat_file_path, messages[1:])
 

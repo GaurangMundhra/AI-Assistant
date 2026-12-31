@@ -5,11 +5,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SERVER_FILE = BASE_DIR / "mcp_servers" / "utilityServer.py" #"mcp_servers/utilityServer.py"
 
-SERVER_FILE = BASE_DIR / "mcp_servers" / "weatherServer.py" 
-SAMPLE_INPUTS = {"get_city_weather": {"city": "Delhi"}}
+# SERVER_FILE = BASE_DIR / "mcp_servers" / "weatherServer.py" 
+# SAMPLE_INPUTS = {"get_city_weather": {"city": "Delhi"}}
 
-# SERVER_FILE = "mcp_servers/knowledgeBase/knowledgeBaseServer.py"
-# SAMPLE_INPUTS = {"search_knowledge_base": {"query": "How many days are given for maternity leave in our organisation ?"}}
+SERVER_FILE = BASE_DIR / "mcp_servers" / "knowledgeBase" / "knowledgeBaseServer.py"
+SAMPLE_INPUTS = {"search_knowledge_base": {"query": "How many days are given for maternity leave in our organisation ?"}}
 
 def result_to_text(result):
     parts = []
@@ -28,7 +28,7 @@ async def main():
             print("Description:", tool.description)
             print("Inputs     :", tool.input_schema)
 
-            result = await client.call_tool(tool.name,{"city": "Delhi"})
+            result = await client.call_tool(tool.name,SAMPLE_INPUTS.get(tool.name,{}))
             print("Result     :", result_to_text(result))
             print()
 
